@@ -1,0 +1,3 @@
+[functions.ingest-mobile]
+# Handler requires a server-signed New Dev proof bound to the batch and account.
+verify_jwt = false
