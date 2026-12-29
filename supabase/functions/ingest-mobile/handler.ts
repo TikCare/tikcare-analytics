@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { mobileProofVerifier } from './proof.ts';
+import { mobileProofVerifier, type MobileEnvironment } from './proof.ts';
 
 export const appId = 'healthseer-mobile';
 export const maxBytes = 100_000;
@@ -34,14 +34,14 @@ export interface EventRow {
   event_name: string;
   event_type: 'page' | 'track';
   app_id: typeof appId;
-  environment: 'development';
+  environment: MobileEnvironment;
   app_version: string;
   source: 'mobile';
   occurred_at: string;
   user_id: string;
   session_id: string;
   page_path: string;
-  properties: Record<string, string | number>;
+  properties: Record<string, string | number | boolean>;
 }
 
 export type EventWriter = (rows: EventRow[]) => Promise<void>;
@@ -91,6 +91,14 @@ function validatedProperties(name: string, value: unknown): EventRow['properties
   if (name === 'scan_completed') {
     if (!integer(value.metrics_count, 0, 7)) return null;
     props.metrics_count = value.metrics_count;
+    if ('is_returning' in value) {
+      if (typeof value.is_returning !== 'boolean') return null;
+      props.is_returning = value.is_returning;
+    }
+  }
+  if (name === 'signup_completed' && 'onboarding_scan_saved' in value) {
+    if (typeof value.onboarding_scan_saved !== 'boolean') return null;
+    props.onboarding_scan_saved = value.onboarding_scan_saved;
   }
   if (name === 'scan_failed') {
     if (typeof value.stage !== 'string' || typeof value.reason !== 'string' ||
@@ -121,6 +129,7 @@ function eventType(name: string, path: string): EventRow['event_type'] | null {
     case 'page_viewed': return pagePaths.has(path) ? 'page' : null;
     case 'login_succeeded': return path === '/login' ? 'track' : null;
     case 'signup_completed': return path === '/onboarding' ? 'track' : null;
+    case 'notification_opened': return path === '/diary' ? 'track' : null;
     case 'insight_scroll_reached': return path === '/summary' ? 'track' : null;
     case 'chat_input_submitted': return path === '/talk' ? 'track' : null;
     case 'mission_interacted': return path === '/missions' ? 'track' : null;
@@ -131,7 +140,7 @@ function eventType(name: string, path: string): EventRow['event_type'] | null {
   }
 }
 
-function validateEvent(value: unknown, salt: string): EventRow | null {
+function validateEvent(value: unknown, salt: string, expectedEnvironment: MobileEnvironment): EventRow | null {
   if (!record(value) || Object.keys(value).some((key) => !eventFields.has(key))) return null;
   const { event_id, event_name, event_type, environment, app_version, source,
     occurred_at, user_id, session_id, page_path, properties } = value;
@@ -139,7 +148,7 @@ function validateEvent(value: unknown, salt: string): EventRow | null {
       typeof session_id !== 'string' || !uuidV7.test(session_id) ||
       typeof user_id !== 'string' || !uuid.test(user_id) ||
       typeof app_version !== 'string' || !version.test(app_version) ||
-      !occurredAt(occurred_at) || environment !== 'development' || source !== 'mobile' ||
+      !occurredAt(occurred_at) || environment !== expectedEnvironment || source !== 'mobile' ||
       typeof event_name !== 'string' || typeof page_path !== 'string') return null;
   const type = eventType(event_name, page_path);
   if (type === null || event_type !== type) return null;
@@ -147,7 +156,7 @@ function validateEvent(value: unknown, salt: string): EventRow | null {
   if (props === null) return null;
   return {
     event_id: event_id.toLowerCase(), event_name, event_type: type, app_id: appId,
-    environment, app_version, source, occurred_at,
+    environment: expectedEnvironment, app_version, source, occurred_at,
     user_id: pseudonymizeUserId(user_id, salt), session_id: session_id.toLowerCase(),
     page_path, properties: props,
   };
@@ -179,12 +188,14 @@ async function readBytes(request: Request): Promise<Buffer> {
 }
 
 export function createMobileIngestHandler({
+  environment = 'development',
   dedicatedKey,
   proofSecret,
   salt = defaultSalt,
   write,
   now = Date.now,
 }: {
+  environment?: MobileEnvironment;
   dedicatedKey?: string;
   proofSecret?: string;
   salt?: string;
@@ -194,12 +205,15 @@ export function createMobileIngestHandler({
   const keyDigest = dedicatedKey && !/\s/.test(dedicatedKey)
     ? createHash('sha256').update(dedicatedKey).digest() : null;
   const verifyProof = dedicatedKey?.toLowerCase() === proofSecret
-    ? null : mobileProofVerifier(proofSecret);
+    ? null : mobileProofVerifier(proofSecret, environment);
+  // user_first_seen has no environment column. Keep production identities
+  // in a distinct namespace even if the input user UUID exists on both tiers.
+  const scopedSalt = environment === 'production' ? `healthseer-mobile:production:${salt}` : salt;
   return async (request) => {
     if (request.method !== 'POST') {
       return Response.json({ code: 'method_not_allowed' }, { status: 405, headers: { Allow: 'POST' } });
     }
-    if (!keyDigest || !verifyProof || !write) {
+    if (!keyDigest || !verifyProof || !write || (environment === 'production' && !/^[0-9a-f]{64}$/.test(salt))) {
       return Response.json({ code: 'unavailable' }, { status: 503 });
     }
     const supplied = request.headers.get('x-ingest-key');
@@ -234,7 +248,7 @@ export function createMobileIngestHandler({
           uuid.test(value.user_id) && value.user_id.toLowerCase() !== proof.sub) {
         return Response.json({ code: 'unauthorized' }, { status: 401 });
       }
-      const row = validateEvent(value, salt);
+      const row = validateEvent(value, scopedSalt, environment);
       if (!row) return Response.json({ code: 'invalid_event' }, { status: 400 });
       rows.push(row);
     }
