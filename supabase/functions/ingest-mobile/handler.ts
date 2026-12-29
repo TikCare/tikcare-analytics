@@ -21,7 +21,7 @@ const pagePaths = new Set([
 ]);
 const failureReasons = new Map([
   ['permission', new Set(['permission_denied'])],
-  ['camera_init', new Set(['no_camera', 'camera_timeout', 'sdk_unavailable', 'interrupted'])],
+  ['camera_init', new Set(['no_camera', 'camera_timeout', 'setup_failed', 'sdk_unavailable', 'interrupted'])],
   ['profile_load', new Set(['profile_unavailable'])],
   ['measuring', new Set(['face_not_detected', 'camera_timeout', 'measurement_failed', 'interrupted'])],
 ]);
@@ -131,7 +131,7 @@ function eventType(name: string, path: string): EventRow['event_type'] | null {
     case 'page_viewed': return pagePaths.has(path) ? 'page' : null;
     case 'login_succeeded': return path === '/login' ? 'track' : null;
     case 'signup_completed': return path === '/onboarding' ? 'track' : null;
-    case 'notification_opened': return path === '/diary' ? 'track' : null;
+    case 'notification_opened': return ['/diary', '/scan', '/meal'].includes(path) ? 'track' : null;
     case 'insight_scroll_reached': return path === '/summary' ? 'track' : null;
     case 'chat_input_submitted': return path === '/talk' ? 'track' : null;
     case 'mission_interacted': return path === '/missions' ? 'track' : null;

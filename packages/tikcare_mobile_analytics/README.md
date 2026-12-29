@@ -28,7 +28,7 @@ Implement a MindVault-specific event mapper, route policy, explicit-consent adap
 
 ## Sessions and tests
 
-A session expires after 30 minutes of inactivity. Returning to the foreground requires a fresh consent check and cancels in-flight work. A successful check for the same account keeps a recent session. A failed check, logout or account change discards it. Use `markLaunch` only for a fixed action and route on an authenticated launch. No notification payload belongs in the SDK.
+A session expires after 30 minutes of inactivity. Returning to the foreground requires a fresh consent check and cancels in-flight work. While the check runs, the SDK pauses collection and holds up to 100 previously authorized events in memory, including the interrupted batch. A successful check for the same account keeps a recent session and resumes delivery using the original event IDs. The host must finish failed reads with a null decision. Failure, withdrawal, any consent write, logout or account change clears the queue and session. Use `markLaunch` only for a fixed action and route on an authenticated launch. No notification payload belongs in the SDK.
 
 From this directory, run `flutter pub get`, `flutter analyze` and `flutter test`. The tests use an in-memory transport and synthetic accounts.
 
