@@ -6,6 +6,7 @@ on:
       - '.github/workflows/newdev-mobile-analytics.yml'
       - 'supabase/functions/ingest-mobile/**'
       - 'test/**'
+      - 'packages/tikcare_mobile_analytics/**'
       - 'supabase/config.toml'
   push:
     tags: ['ef-release-v*']
@@ -36,7 +37,7 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" "origin/$GITHUB_DEFAULT_BRANCH"
           dir=supabase/functions/ingest-mobile
           mkdir -p "release/$dir"
-          cp "$dir"/{collector.ts,handler.ts,index.ts,postgrest.ts,proof.ts} "release/$dir/"
+          cp "$dir"/{capture.ts,collector.ts,handler.ts,index.ts,postgrest.ts,proof.ts} "release/$dir/"
           git rev-parse HEAD HEAD:supabase/functions > release/revisions.txt
           echo 'rqsmiovhqurvafmqvkro ingest-mobile verify_jwt=false' > release/target.txt
           (cd release && sha256sum "$dir"/*.ts > checksums.txt)

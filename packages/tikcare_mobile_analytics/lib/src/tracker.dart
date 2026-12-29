@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'control_capture.dart';
+
 typedef AnalyticsJson = Map<String, dynamic>;
 typedef AnalyticsSender = Future<bool> Function(
     List<AnalyticsJson> events, Future<void> cancelled);
@@ -25,6 +27,7 @@ class MobileAnalyticsTracker {
     required bool Function(String) acceptsAccount,
     required String? Function() currentUser,
     required AnalyticsSender send,
+    this.controls,
     DateTime Function()? now,
   })  : _acceptsAccount = acceptsAccount,
         _currentUser = currentUser,
@@ -35,6 +38,7 @@ class MobileAnalyticsTracker {
   final bool Function(String) _acceptsAccount;
   final String? Function() _currentUser;
   final AnalyticsSender _send;
+  final ControlCapture? controls;
   final DateTime Function() _now;
   static const _batchSize = 20, _queueLimit = 100;
   String? _account, _session;
@@ -73,6 +77,7 @@ class MobileAnalyticsTracker {
 
   void _deny({bool preserveSession = false}) {
     _launch = null;
+    controls?.disable();
     _granted = false;
     _epoch++;
     _queue.clear();
@@ -136,9 +141,11 @@ class MobileAnalyticsTracker {
   }
 
   void _resolveConsent(bool? granted) {
+    if (_closed) return;
     _resolved = true;
     if (granted == true) {
       _granted = true;
+      controls?.enable();
     } else {
       _deny();
     }
@@ -190,13 +197,30 @@ class MobileAnalyticsTracker {
     return _canTrack ? _epoch : null;
   }
 
+  int? controlEpoch(String path, String id, {String? event}) {
+    final epoch = beginJourney();
+    if (epoch == null || controls?.allows(path, id, event: event) != true) {
+      return null;
+    }
+    return epoch;
+  }
+
+  bool controlEvent(String name, String path, String id, int epoch) {
+    if (controlEpoch(path, id, event: name) != epoch) return false;
+    return _enqueue(AnalyticsEvent(name, path), epoch: epoch, elementId: id);
+  }
+
   void track(AnalyticsEvent event, {int? epoch}) {
+    _enqueue(event, epoch: epoch);
+  }
+
+  bool _enqueue(AnalyticsEvent event, {int? epoch, String? elementId}) {
     try {
       _syncAccount();
-      if (!_canTrack || (epoch != null && epoch != _epoch)) return;
+      if (!_canTrack || (epoch != null && epoch != _epoch)) return false;
       if (_queue.length >= _queueLimit) {
         _dropped++;
-        return;
+        return false;
       }
       final now = _now().toUtc();
       if (_session == null ||
@@ -216,6 +240,7 @@ class MobileAnalyticsTracker {
         'user_id': _account,
         'session_id': _session,
         'page_path': event.path,
+        if (elementId != null) 'element_id': elementId,
         'properties': {
           ...event.properties,
           'platform': platform,
@@ -224,8 +249,10 @@ class MobileAnalyticsTracker {
       });
       _dropped = 0;
       if (_queue.length >= _batchSize) unawaited(flush());
+      return true;
     } catch (_) {
       // Analytics has no effect on the clinical or authentication flow.
+      return false;
     }
   }
 

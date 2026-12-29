@@ -26,6 +26,23 @@ function prodRequest(events, claims = {}, signingSecret = secret) {
 
 const page = event({ environment: 'production' });
 
+test('production has no controls endpoint and rejects New Dev control data', async () => {
+  const f = production({
+    HEALTHSEER_MOBILE_NEWDEV_CONTROL_CONFIG: '{"clicks":true,"views":true,"pages":["/"],"sampleRate":100}',
+  });
+  const get = new Request('https://example.invalid/ingest-mobile-prod?config=controls', {
+    headers: { 'x-ingest-key': key },
+  });
+  assert.equal((await f.send(get)).status, 405);
+  for (const event_name of ['element_clicked', 'element_viewed']) {
+    const control = { ...page, event_name, event_type: 'track', page_path: '/', element_id: 'home_scan' };
+    assert.equal((await f.send(prodRequest([control]))).status, 400);
+  }
+  assert.deepEqual(f.calls, []);
+  assert.equal((await f.send(prodRequest([page]))).status, 204);
+  assert.ok(!Object.hasOwn(f.rows()[0], 'element_id'));
+});
+
 test('production is closed without explicit configuration and independent credentials', async () => {
   for (const invalid of [
     ...Object.keys(settings).map(key => ({ [key]: undefined })),
