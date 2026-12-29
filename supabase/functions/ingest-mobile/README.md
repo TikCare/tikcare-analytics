@@ -11,13 +11,13 @@ Each deployed entry point fixes its own event environment, issuer project, crede
 | Endpoint | `/functions/v1/ingest-mobile` | `/functions/v1/ingest-mobile-prod` |
 | Event environment | `development` | `production` |
 | Health Intent issuer project | `etlrolvhpgzyhxldbmko` | `dzpmghuwopnoohuxzcdx` |
-| Client ingest key setting | `HEALTHSEER_MOBILE_INGEST_KEY` | `HEALTHSEER_MOBILE_PROD_INGEST_KEY` |
+| Client ingest key setting | `HEALTHSEER_MOBILE_NEWDEV_INGEST_KEY` | `HEALTHSEER_MOBILE_PROD_INGEST_KEY` |
 | Matching Flutter setting | `ANALYTICS_NEWDEV_MOBILE_INGEST_KEY` | `ANALYTICS_PROD_INGEST_KEY` |
 | Signing secret | `HEALTHSEER_MOBILE_PROOF_SECRET` | `HEALTHSEER_MOBILE_PROD_PROOF_SECRET` |
-| Pseudonym salt | `USER_ID_HASH_SALT` or the existing New Dev default | `HEALTHSEER_MOBILE_PROD_USER_ID_HASH_SALT` required |
+| Pseudonym salt | `HEALTHSEER_MOBILE_NEWDEV_USER_ID_HASH_SALT` required | `HEALTHSEER_MOBILE_PROD_USER_ID_HASH_SALT` required |
 
-- Production requires `HEALTHSEER_MOBILE_PROD_ENABLED=true` at the collector and its issuer. Leave it unset until approved. Disable the collector to stop accepting batches including retries. The existing New Dev configuration works independently.
-- Each signing secret and the production salt require independently generated 32-byte values encoded as 64 lowercase hex characters. Match the signing secret only with the corresponding issuer. Keep the salt stable across releases. Changing it splits first-seen identities.
+- Production requires `HEALTHSEER_MOBILE_PROD_ENABLED=true` at the collector and its issuer. Leave it unset until approved. Disable the collector to stop accepting batches including retries. New Dev uses dedicated settings. Leave the legacy v1 `HEALTHSEER_MOBILE_INGEST_KEY` and shared `USER_ID_HASH_SALT` untouched.
+- Each signing secret and each pseudonym salt require independently generated 32-byte values encoded as 64 lowercase hex characters. Match the signing secret only with the corresponding issuer. Keep the salt stable across releases. Changing it splits first-seen identities.
 - Supply distinct client keys per app and environment. Keep signing secrets, salts and service credentials server-only. Never reuse a client key as a signing secret.
 - The shared TC_EVENT_TRACKER project uses `SUPABASE_URL=https://rqsmiovhqurvafmqvkro.supabase.co` with an optional trailing slash. The writer rejects other hosts and redirects. `SUPABASE_SERVICE_ROLE_KEY` authorizes writes only after successful key, proof and event validation.
 - Verify the `healthseer-mobile` registration, event and cohort uniqueness constraints, and issuer consent RPC before activation. Release each function through the approved workflow. Verify opted-in iOS and Android data by filtering `events` on the expected `app_id`, `environment`, `source` and `properties.platform`. Refused accounts should produce no rows.

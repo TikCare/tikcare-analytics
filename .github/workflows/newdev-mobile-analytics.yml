@@ -1,0 +1,51 @@
+name: HealthSeer New Dev mobile analytics
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/newdev-mobile-analytics.yml'
+      - 'supabase/functions/ingest-mobile/**'
+      - 'test/**'
+      - 'supabase/config.toml'
+  push:
+    tags: ['ef-release-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Test ingest-mobile
+        run: node --test test/*.test.mjs
+      - name: Package the reviewed New Dev function
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^ef-release-v[0-9]{8}\.[1-9][0-9]*$ ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" "origin/$GITHUB_DEFAULT_BRANCH"
+          dir=supabase/functions/ingest-mobile
+          mkdir -p "release/$dir"
+          cp "$dir"/{collector.ts,handler.ts,index.ts,postgrest.ts,proof.ts} "release/$dir/"
+          git rev-parse HEAD HEAD:supabase/functions > release/revisions.txt
+          echo 'rqsmiovhqurvafmqvkro ingest-mobile verify_jwt=false' > release/target.txt
+          (cd release && sha256sum "$dir"/*.ts > checksums.txt)
+        env:
+          GITHUB_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: newdev-ingest-mobile
+          path: release/
+          if-no-files-found: error
+          retention-days: 14

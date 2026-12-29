@@ -13,14 +13,16 @@ export function createCollector(
 ) {
   const serviceRole = get('SUPABASE_SERVICE_ROLE_KEY');
   const url = get('SUPABASE_URL');
-  const devKey = get('HEALTHSEER_MOBILE_INGEST_KEY');
+  const devKey = get('HEALTHSEER_MOBILE_NEWDEV_INGEST_KEY');
   const devSecret = get('HEALTHSEER_MOBILE_PROOF_SECRET');
-  const devSalt = get('USER_ID_HASH_SALT') || undefined;
+  const devSalt = get('HEALTHSEER_MOBILE_NEWDEV_USER_ID_HASH_SALT');
   const production = environment === 'production';
   const dedicatedKey = production ? get('HEALTHSEER_MOBILE_PROD_INGEST_KEY') : devKey;
   const proofSecret = production ? get('HEALTHSEER_MOBILE_PROD_PROOF_SECRET') : devSecret;
   const salt = production ? get('HEALTHSEER_MOBILE_PROD_USER_ID_HASH_SALT') : devSalt;
-  const reserved = [serviceRole, get('SUPABASE_ANON_KEY')];
+  // Leave the original v1 key and the shared Web salt untouched.
+  const reserved = [serviceRole, get('SUPABASE_ANON_KEY'), get('USER_ID_HASH_SALT'),
+    get('HEALTHSEER_MOBILE_INGEST_KEY')];
   if (production) reserved.push(devKey, devSecret, devSalt);
   const forbidden = new Set(reserved.filter(Boolean).map(value => value?.toLowerCase()));
   const used = new Set<string>();
@@ -30,7 +32,8 @@ export function createCollector(
     if (forbidden.has(normalized) || used.has(normalized)) return unavailable;
     used.add(normalized);
   }
-  if (production && (get('HEALTHSEER_MOBILE_PROD_ENABLED') !== 'true' || !salt)) return unavailable;
+  if (!salt || !/^[0-9a-f]{64}$/.test(salt)) return unavailable;
+  if (production && get('HEALTHSEER_MOBILE_PROD_ENABLED') !== 'true') return unavailable;
   return createMobileIngestHandler({
     environment, dedicatedKey, proofSecret, salt, now,
     write: createPostgrestWriter(url, serviceRole, fetcher, environment),
