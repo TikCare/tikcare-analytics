@@ -4,6 +4,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 const hex = /^[0-9a-f]{64}$/;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const token = /^v1\.([A-Za-z0-9_-]{1,700})\.([A-Za-z0-9_-]{43})$/;
+const projects = {
+  development: 'etlrolvhpgzyhxldbmko',
+  production: 'dzpmghuwopnoohuxzcdx',
+} as const;
+export type MobileEnvironment = keyof typeof projects;
 
 export interface MobileProof {
   sub: string;
@@ -11,8 +16,10 @@ export interface MobileProof {
   exp: number;
 }
 
-export function mobileProofVerifier(secret: string | undefined) {
+export function mobileProofVerifier(secret: string | undefined, environment: MobileEnvironment = 'development') {
   if (!secret || !hex.test(secret)) return null;
+  const project = projects[environment];
+  if (!project) return null;
   const key = Buffer.from(secret, 'hex');
   return (value: string | null, nowMs: number): MobileProof | null => {
     const match = value && value.length <= 747 ? token.exec(value) : null;
@@ -30,7 +37,7 @@ export function mobileProofVerifier(secret: string | undefined) {
       if (!claims || typeof claims !== 'object' || Array.isArray(claims) ||
           Object.keys(claims).length !== 6 ||
           claims.purpose !== 'healthseer-mobile-ingest' ||
-          claims.project !== 'etlrolvhpgzyhxldbmko' ||
+          claims.project !== project ||
           typeof claims.sub !== 'string' || !uuid.test(claims.sub) ||
           typeof claims.body_sha256 !== 'string' || !hex.test(claims.body_sha256) ||
           !Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.exp)) return null;

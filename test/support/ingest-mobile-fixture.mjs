@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { createMobileIngestHandler } from '../../supabase/functions/ingest-mobile/handler.ts';
-import { createPostgrestWriter } from '../../supabase/functions/ingest-mobile/postgrest.ts';
+import { createCollector } from '../../supabase/functions/ingest-mobile/collector.ts';
 
 export const collector = 'https://rqsmiovhqurvafmqvkro.supabase.co';
 export const fixtureKey = 'synthetic-mobile-key';
@@ -47,7 +46,7 @@ export function request(batch, { key = fixtureKey, headers = {}, proof, body, ..
   });
 }
 
-export function createFixture({ dedicatedKey = fixtureKey, salt } = {}) {
+export function createFixture({ dedicatedKey = fixtureKey, salt, environment = 'development', settings = {} } = {}) {
   const events = new Map(), users = new Map(), calls = [];
   let receivedAt = '2026-12-21T00:00:01.123456+00:00';
   let failTable = '';
@@ -62,11 +61,11 @@ export function createFixture({ dedicatedKey = fixtureKey, salt } = {}) {
     if (options.method === 'GET') {
       assert.equal(url.pathname, '/rest/v1/events');
       assert.equal(url.searchParams.get('app_id'), 'eq.healthseer-mobile');
-      assert.equal(url.searchParams.get('environment'), 'eq.development');
+      assert.equal(url.searchParams.get('environment'), `eq.${environment}`);
       assert.equal(url.searchParams.get('source'), 'eq.mobile');
       assert.equal(url.searchParams.get('order'), 'received_at.asc');
       const ids = url.searchParams.get('event_id').slice(4, -1).split(',');
-      return Response.json(ids.map(id => events.get(id)).filter(Boolean)
+      return Response.json(ids.map(id => events.get(id)).filter(row => row?.environment === environment)
         .sort((a, b) => a.received_at.localeCompare(b.received_at))
         .map(({ event_id, user_id, received_at }) => ({ event_id, user_id, received_at })));
     }
@@ -90,6 +89,7 @@ export function createFixture({ dedicatedKey = fixtureKey, salt } = {}) {
     if (url.pathname === '/rest/v1/events') {
       assert.equal(url.searchParams.get('on_conflict'), 'event_id');
       for (const row of rows) {
+        assert.equal(row.environment, environment);
         if (!events.has(row.event_id)) events.set(row.event_id, { ...row, received_at: receivedAt });
       }
     } else {
@@ -102,11 +102,16 @@ export function createFixture({ dedicatedKey = fixtureKey, salt } = {}) {
     }
     return new Response(null, { status: 201 });
   };
+  const config = {
+    SUPABASE_URL: collector,
+    SUPABASE_SERVICE_ROLE_KEY: 'synthetic-storage',
+    HEALTHSEER_MOBILE_INGEST_KEY: dedicatedKey,
+    HEALTHSEER_MOBILE_PROOF_SECRET: proofSecret,
+    USER_ID_HASH_SALT: salt,
+    ...settings,
+  };
   return {
-    send: createMobileIngestHandler({
-      dedicatedKey, proofSecret, salt, now: () => fixtureTime,
-      write: createPostgrestWriter(collector, 'synthetic-storage', fetcher),
-    }),
+    send: createCollector(environment, name => config[name], { fetcher, now: () => fixtureTime }),
     rows: () => [...events.values()],
     firstSeen: () => [...users.values()],
     calls,
