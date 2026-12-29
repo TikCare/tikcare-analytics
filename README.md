@@ -1,5 +1,12 @@
 # tikcare-analytics
 
+The [Flutter SDK](packages/tikcare_mobile_analytics/README.md) lives in
+`packages/tikcare_mobile_analytics`. HealthSeer and other native apps can
+pin this package independently of the Web SDK. The npm package exports
+only the JavaScript SDK.
+
+## Web SDK
+
 Framework-agnostic tracking SDK shared across MindVault, Medical Scribe, and
 HealthSeer PWA. Pure ESM, **zero dependencies, zero build step** — the
 module never reads `process.env`/`import.meta.env`, never imports a state
