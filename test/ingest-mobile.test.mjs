@@ -5,8 +5,8 @@ import { createPostgrestWriter } from '../supabase/functions/ingest-mobile/postg
 import { collector, createFixture, event, fixtureKey, pseudonym, rawUserId, request } from './support/ingest-mobile-fixture.mjs';
 
 test('UUIDv8 reproduces the tracker hashing vectors and normalizes input case', () => {
-  assert.equal(pseudonymizeUserId(rawUserId), pseudonym);
-  assert.equal(pseudonymizeUserId(rawUserId.toLowerCase()), pseudonym);
+  assert.equal(pseudonymizeUserId(rawUserId), '68ba16a3-7df0-8172-a2db-fdaa1dfd3df2');
+  assert.equal(pseudonymizeUserId(rawUserId.toLowerCase(), '74'.repeat(32)), pseudonym);
   assert.equal(pseudonymizeUserId(rawUserId, 'synthetic-salt'), '1fffe0ef-9e82-8ca7-83f0-86dfe90f4d68');
 });
 
@@ -133,4 +133,18 @@ test('overlapping retries correct first seen and cohort across UTC Monday', asyn
     app_id: 'healthseer-mobile', user_id: pseudonym,
     first_seen_at: '2026-12-21T07:59:59.999999+08:00', cohort_week: '2026-12-14',
   }]);
+});
+
+test('New Dev requires independent signing, client and pseudonym settings', async () => {
+  for (const settings of [
+    { HEALTHSEER_MOBILE_NEWDEV_INGEST_KEY: undefined, HEALTHSEER_MOBILE_INGEST_KEY: fixtureKey },
+    { HEALTHSEER_MOBILE_INGEST_KEY: fixtureKey },
+    { HEALTHSEER_MOBILE_NEWDEV_USER_ID_HASH_SALT: undefined },
+    { HEALTHSEER_MOBILE_NEWDEV_USER_ID_HASH_SALT: 'not-a-salt' },
+    { USER_ID_HASH_SALT: '74'.repeat(32) },
+  ]) {
+    const f = createFixture({ settings });
+    assert.equal((await f.send(request({ events: [event()] }))).status, 503);
+    assert.deepEqual(f.calls, []);
+  }
 });

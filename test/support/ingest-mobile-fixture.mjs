@@ -7,7 +7,7 @@ export const fixtureKey = 'synthetic-mobile-key';
 export const proofSecret = '42'.repeat(32);
 export const fixtureTime = Date.parse('2026-12-21T00:00:00Z');
 export const rawUserId = 'ABCDEF12-1111-4111-8111-111111111111';
-export const pseudonym = '68ba16a3-7df0-8172-a2db-fdaa1dfd3df2';
+export const pseudonym = '2776da1b-d73b-8e50-84f7-a16fab98123a';
 
 export function event(change = {}) {
   return {
@@ -105,9 +105,9 @@ export function createFixture({ dedicatedKey = fixtureKey, salt, environment = '
   const config = {
     SUPABASE_URL: collector,
     SUPABASE_SERVICE_ROLE_KEY: 'synthetic-storage',
-    HEALTHSEER_MOBILE_INGEST_KEY: dedicatedKey,
+    HEALTHSEER_MOBILE_NEWDEV_INGEST_KEY: dedicatedKey,
     HEALTHSEER_MOBILE_PROOF_SECRET: proofSecret,
-    USER_ID_HASH_SALT: salt,
+    HEALTHSEER_MOBILE_NEWDEV_USER_ID_HASH_SALT: salt ?? '74'.repeat(32),
     ...settings,
   };
   return {
