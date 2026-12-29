@@ -36,6 +36,7 @@ export function createCollector(
   if (production && get('HEALTHSEER_MOBILE_PROD_ENABLED') !== 'true') return unavailable;
   return createMobileIngestHandler({
     environment, dedicatedKey, proofSecret, salt, now,
+    getControlConfig: production ? undefined : () => get('HEALTHSEER_MOBILE_NEWDEV_CONTROL_CONFIG'),
     write: createPostgrestWriter(url, serviceRole, fetcher, environment),
   });
 }

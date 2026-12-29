@@ -31,3 +31,11 @@ Implement a MindVault-specific event mapper, route policy, explicit-consent adap
 A session expires after 30 minutes of inactivity. Returning to the foreground requires a fresh consent check and cancels in-flight work. A successful check for the same account keeps a recent session. A failed check, logout or account change discards it. Use `markLaunch` only for a fixed action and route on an authenticated launch. No notification payload belongs in the SDK.
 
 From this directory, run `flutter pub get`, `flutter analyze` and `flutter test`. The tests use an in-memory transport and synthetic accounts.
+
+## Optional control tracking
+
+A host can pass a `ControlCapture` to the tracker with a constant page and element ID catalog and a remote policy loader. Wrap the real control in `TrackedControl`, forward the builder's callback (including null), and use the tracker's `controlEpoch` and `controlEvent` methods. Keep the host page mapper and collector allowlist aligned. The package does not inspect labels, input values or tap locations.
+
+- `element_clicked` records activation, including accessible actions. `element_viewed` is an estimate based on at least half the enabled control being visible for one continuous second in the foreground. The widget counts once per mount and consent epoch. Arbitrary overlapping widgets can still obscure pixels.
+- The client checks the policy after consent and refreshes on demand after five minutes. Network errors disable controls for one minute before retry. Only the ingest key is sent for configuration. The policy uses boolean `clicks` and `views`, a list of allowed `pages` and an integer `sampleRate` from 0 to 100. Both events use one random draw per consent epoch.
+- Without a policy or a matching allowlisted ID both events stay off. A disabled control keeps its null callback. Account changes and consent withdrawal cancel pending loads and clear the queue.
