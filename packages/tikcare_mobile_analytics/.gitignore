@@ -1,0 +1,5 @@
+/build/
+/pubspec.lock
+/.dart_tool/
+/.flutter-plugins*
+/coverage/
