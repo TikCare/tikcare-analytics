@@ -1,0 +1,7 @@
+[functions.ingest-mobile]
+# Handler requires a server-signed New Dev proof bound to the batch and account.
+verify_jwt = false
+
+[functions.ingest-mobile-prod]
+# Production verifies the batch and member through its own signed issuer proof.
+verify_jwt = false
