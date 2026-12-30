@@ -1,5 +1,5 @@
 // Offline contract test using the real Flutter body bytes, issuer and collector.
-// The only transports are mock Auth, member_consent_self_v2 and in-memory PostgREST.
+// The only transports are mock Auth, member_consent_self and in-memory PostgREST.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -41,13 +41,12 @@ for (const lane of ['newdev', 'prod']) {
               if (url === supabaseUrl + '/auth/v1/user') {
                 return Response.json({ id, role: 'authenticated', is_anonymous: false });
               }
-              assert.equal(url, supabaseUrl + '/rest/v1/rpc/member_consent_self_v2');
+              assert.equal(url, supabaseUrl + '/rest/v1/rpc/member_consent_self');
               const effective_at = new Date(fixtureTime - 5000);
               return Response.json([
-                { scope: 'health_data', granted: true, effective_at },
-                { scope: 'analytics', granted: !grant, effective_at },
+                { scope: 'analytics', granted: false, effective_at },
                 ...(grant == null ? [] : [
-                  { scope: 'mobile_usage', granted: grant, effective_at, policy_version: 'mobile_usage_v1' },
+                  { scope: 'health_data', granted: grant, effective_at },
                 ]),
               ]);
             },
