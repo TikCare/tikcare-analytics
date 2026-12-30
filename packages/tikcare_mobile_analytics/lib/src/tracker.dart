@@ -75,19 +75,21 @@ class MobileAnalyticsTracker {
 
   bool get _canTrack => !_closed && _account != null && _granted;
 
-  void _deny({bool preserveSession = false}) {
+  void _suspend() {
     _launch = null;
     controls?.disable();
     _granted = false;
     _epoch++;
-    _queue.clear();
-    if (!preserveSession) {
-      _session = null;
-      _lastEventAt = null;
-    }
-    _dropped = 0;
     final abort = _abort;
     if (abort != null && !abort.isCompleted) abort.complete();
+  }
+
+  void _deny() {
+    _suspend();
+    _queue.clear();
+    _session = null;
+    _lastEventAt = null;
+    _dropped = 0;
   }
 
   /// The revision rejects stale reads after a write or account switch,
@@ -133,10 +135,9 @@ class MobileAnalyticsTracker {
     }
     _resolved = false;
     _revision++;
-    // A short foreground transition is not a new visit. Stop delivery and
-    // invalidate journeys immediately. A missing/failed grant or a change
-    // of account will also discard the session before anything can resume.
-    _deny(preserveSession: _granted);
+    // Freeze only previously authorized events. No collection or delivery
+    // can resume until this account has a fresh, affirmative decision.
+    _suspend();
     return true;
   }
 
@@ -144,8 +145,10 @@ class MobileAnalyticsTracker {
     if (_closed) return;
     _resolved = true;
     if (granted == true) {
+      final resumeQueue = !_granted && _queue.isNotEmpty;
       _granted = true;
       controls?.enable();
+      if (resumeQueue) unawaited(flush());
     } else {
       _deny();
     }
@@ -261,6 +264,9 @@ class MobileAnalyticsTracker {
     if (!_canTrack || _queue.isEmpty) return Future.value();
     return _flushing ??= Future<void>.microtask(_drain).whenComplete(() {
       _flushing = null;
+      // A foreground grant can arrive between _drain returning and this
+      // completion. In that case its flush joined the old future.
+      if (_canTrack && _queue.isNotEmpty) unawaited(flush());
     });
   }
 
@@ -269,8 +275,9 @@ class MobileAnalyticsTracker {
       _syncAccount();
       if (!_canTrack || _queue.isEmpty) return;
       final epoch = _epoch;
+      // Keep this batch inside the bounded queue while sending. A consent
+      // recheck may interrupt it. Retry with the original IDs on regrant.
       final batch = _queue.take(_batchSize).toList(growable: false);
-      _queue.removeRange(0, batch.length);
       final abort = _abort = Completer<void>();
       var delivered = false;
       for (var attempt = 0; attempt < 2; attempt++) {
@@ -285,7 +292,12 @@ class MobileAnalyticsTracker {
       }
       if (identical(_abort, abort)) _abort = null;
       _syncAccount();
-      if (!delivered && _canTrack && epoch == _epoch) {
+      // A write, logout or failed read clears the old queue. A late
+      // completion must never consume a different account's events.
+      if (_queue.isEmpty || !identical(_queue.first, batch.first)) continue;
+      if (!delivered && epoch != _epoch) continue;
+      _queue.removeRange(0, batch.length);
+      if (!delivered) {
         _dropped += batch.length;
         for (final event in batch) {
           _dropped += (event['properties']['dropped_since_last'] as int?) ?? 0;

@@ -42,8 +42,12 @@ for (const lane of ['newdev', 'prod']) {
                 return Response.json({ id, role: 'authenticated', is_anonymous: false });
               }
               assert.equal(url, supabaseUrl + '/rest/v1/rpc/member_consent_self');
-              return Response.json(grant == null ? [] : [
-                { scope: 'analytics', granted: grant, effective_at: new Date(fixtureTime - 5000) },
+              const effective_at = new Date(fixtureTime - 5000);
+              return Response.json([
+                { scope: 'analytics', granted: false, effective_at },
+                ...(grant == null ? [] : [
+                  { scope: 'health_data', granted: grant, effective_at },
+                ]),
               ]);
             },
           });
@@ -69,6 +73,9 @@ for (const lane of ['newdev', 'prod']) {
         row.environment === environment && row.properties.platform === platform));
       assert.equal(rows.find(row => row.event_name === 'scan_completed').properties.is_returning, false);
       assert.equal(rows.find(row => row.event_name === 'signup_completed').properties.onboarding_scan_saved, false);
+      assert.equal(rows.find(row => row.event_name === 'notification_opened').page_path,
+        platform === 'android' ? '/meal' : '/scan');
+      assert.equal(rows.find(row => row.event_name === 'scan_failed').properties.reason, 'setup_failed');
     });
   }
 }

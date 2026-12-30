@@ -95,6 +95,10 @@ const shapes = [
   ['insight_scroll_reached', '/summary', { percent: 100 }],
   ['mission_interacted', '/missions', { action: 'generate' }],
   ['notification_opened', '/diary', { dropped_since_last: 1 }],
+  ['notification_opened', '/scan', {}],
+  ['notification_opened', '/meal', {}],
+  ['scan_failed', '/scan', { stage: 'camera_init', reason: 'setup_failed' }],
+  ['scan_failed', '/scan', { stage: 'camera_init', reason: 'camera_timeout' }],
 ];
 const events = [page, ...shapes.map(([event_name, page_path, props], index) =>
   event({
@@ -126,7 +130,11 @@ test('new telemetry is bounded, optional historical booleans cannot leak onto ot
     const bad = { ...e, properties: { ...e.properties, ...patch } };
     assert.equal((await f.send(prodRequest([page, bad]))).status, 400);
   }
-  assert.equal((await f.send(prodRequest([{ ...push, page_path: '/talk' }]))).status, 400);
+  for (const page_path of ['/talk', '/scan?account=private', 'https://example.invalid/meal']) {
+    assert.equal((await f.send(prodRequest([{ ...push, page_path }]))).status, 400);
+  }
+  const wrongStage = { ...events[5], properties: { platform: 'ios', stage: 'measuring', reason: 'setup_failed' } };
+  assert.equal((await f.send(prodRequest([wrongStage]))).status, 400);
   assert.deepEqual(f.calls, []);
   const oldEvents = [signup, scan].map(e => ({
     ...e, properties: Object.fromEntries(Object.entries(e.properties).filter(([, v]) => typeof v !== 'boolean')),

@@ -41,10 +41,10 @@ The body is `{"events":[...]}` with 1–50 events and at most 100,000 UTF-8 byte
 | `page_viewed` | `page` | A known route or static route template in `handler.ts` | None |
 | `login_succeeded` | `track` | `/login` | None |
 | `signup_completed` | `track` | `/onboarding` | Optional boolean `onboarding_scan_saved` |
-| `notification_opened` | `track` | `/diary` | None |
+| `notification_opened` | `track` | `/diary`, `/scan` or `/meal` | None |
 | `scan_started` | `track` | `/scan` | Optional `cpu_cores` |
 | `scan_completed` | `track` | `/scan` | `duration_ms`, `metrics_count` and optional boolean `is_returning` |
-| `scan_failed` | `track` | `/scan` | Allowlisted `stage` and `reason`, optional `cpu_cores` and `duration_ms` |
+| `scan_failed` | `track` | `/scan` | Allowlisted `stage` and `reason`, optional `cpu_cores` and `duration_ms`. During `camera_init`, `setup_failed` identifies immediate failures and `camera_timeout` identifies the expired setup timer. |
 | `insight_scroll_reached` | `track` | `/summary` | `percent` is 25, 50, 75 or 100 |
 | `chat_input_submitted` | `track` | `/talk` | `input_origin` is `text`, `voice` or `quick_reply` |
 | `mission_interacted` | `track` | `/missions` | `action` is `generate`, `open_scan` or `view_dose_info` |
